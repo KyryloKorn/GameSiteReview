@@ -1,36 +1,108 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# GameSiteReview
 
-## Getting Started
+Full-stack web platform for game lovers: browse a game catalog, write reviews, build and share **tier lists**, track your game library, and follow what your friends are playing.
 
-First, run the development server:
+**Stack:** Next.js (App Router) · TypeScript · PostgreSQL · Prisma · Redis · Zod · Docker
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+<!-- Add 2-3 screenshots here, e.g. docs/home.png, docs/tier-list.png, docs/dashboard.png
+![Home](docs/home.png) -->
+
+## Features
+
+- **Game catalog** powered by the IGDB API (Twitch): search, filters, pagination, trending games, game detail pages.
+- **Reviews** with reactions and comments, plus per-user review history.
+- **Tier lists**: drag-and-drop editor, public sharing and a read-only viewer.
+- **Personal library**: mark games with a status (want to play, playing, completed, dropped, on hold).
+- **Social layer**: friend requests, friends list, activity feed, public user profiles, user search.
+- **Release calendar** page.
+- **Authentication**: registration / login, password hashing with bcrypt, stateless JWT session stored in an HTTP-only cookie (`jose`), protected routes via Next.js proxy.
+- **Validation** of all form input on the server with Zod.
+- **Caching** of IGDB responses: in-memory LRU cache in front of Redis.
+
+## Tech and architecture
+
+| Layer | Technology |
+|-------|------------|
+| Frontend + backend | Next.js App Router, React, Server Actions, Route Handlers |
+| Language | TypeScript |
+| Database | PostgreSQL 16, Prisma ORM, SQL migrations (`prisma/migrations`) |
+| Cache | Redis (ioredis) + `lru-cache` |
+| Auth | bcryptjs + signed JWT (`jose`) |
+| Validation | Zod |
+| Infrastructure | Docker (multi-stage build) and Docker Compose |
+
+Project layout:
+
+```
+src/
+  app/            pages, route handlers (api/), server actions (actions/)
+  components/     UI components (game, review, tierlist, social, layout)
+  lib/            prisma client, session, IGDB client, cache, shared types
+  proxy.ts        route protection (redirects based on the session cookie)
+prisma/
+  schema.prisma   User, Review, ReviewReaction, ReviewComment, TierList,
+                  TierListItem, GameStatus, Friendship, Activity, GameCache
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Getting started
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### 1. Get IGDB credentials
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Register an application at <https://dev.twitch.tv/console> and copy the **Client ID** and **Client Secret**.
 
-## Learn More
+### 2. Configure environment
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+cp .env.example .env
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+| Variable | Description |
+|----------|-------------|
+| `DATABASE_URL` | PostgreSQL connection string |
+| `POSTGRES_PASSWORD` | Password of the PostgreSQL container created by Docker Compose (defaults to a dev value; change it) |
+| `REDIS_URL` | Redis connection string |
+| `NEXTAUTH_SECRET` | Secret used to sign the session JWT (the name is historical; NextAuth itself is not used). Use a long random value. |
+| `NEXTAUTH_URL` | Public URL of the app |
+| `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET` | IGDB / Twitch API credentials |
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+### 3a. Run with Docker Compose (recommended)
 
-## Deploy on Vercel
+```bash
+docker compose up --build -d
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+This starts the Next.js app, PostgreSQL 16 and Redis. The entrypoint waits for the database and runs `prisma migrate deploy` automatically.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- App: <http://localhost:3000>
+- PostgreSQL is mapped to host port `5433`, Redis to `6379`.
+
+```bash
+docker compose logs -f web    # logs
+docker compose down           # stop  (add -v to also remove volumes)
+```
+
+> `POSTGRES_PASSWORD` and `NEXTAUTH_SECRET` have development defaults. Set strong values in `.env` before deploying anywhere public.
+
+### 3b. Run locally without Docker
+
+Requires Node.js 22+, a running PostgreSQL and Redis.
+
+```bash
+npm install
+npx prisma migrate deploy
+npm run dev
+```
+
+## Scripts
+
+| Command | Description |
+|---------|-------------|
+| `npm run dev` | Development server |
+| `npm run build` / `npm start` | Production build / server |
+| `npm run lint` | ESLint |
+
+## Possible improvements
+
+- Automated tests (unit tests for server actions, e2e for the main flows)
+- CI pipeline (lint, type-check, build)
+- Rate limiting on auth endpoints
